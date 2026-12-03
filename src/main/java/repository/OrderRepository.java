@@ -61,9 +61,9 @@ public class OrderRepository {
      */
     public void save(String email, VanService ord) {
         String mergeSubSql = """
-                MERGE INTO orders (email, client_name, ord_type, van_type, base_price, active_orders, discount)
+                MERGE INTO orders (email, client_name, phone, ord_type, van_type, base_price, active_orders, discount, paid)
                 KEY (email)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
         String deleteOptionsSql = "DELETE FROM order_options WHERE order_email = ?";
         String insertOptionSql = "INSERT INTO order_options (order_email, loader_name, loader_price_per_hour, " +
@@ -78,12 +78,18 @@ public class OrderRepository {
                 boolean isCorp = ord instanceof CorporateOrder;
                 int licenses = isCorp ? ((CorporateOrder) ord).getActiveOrders() : 1;
 
+                double discount = isCorp ? ((CorporateOrder) ord).getDiscountRate() : 0.0;
+
                 subStmt.setString(1, email);
                 subStmt.setString(2, ord.getClientName());
-                subStmt.setString(3, isCorp ? "CORPORATE" : "USER");
-                subStmt.setString(4, ord.getVanType());
-                subStmt.setDouble(5, ord.getBasePrice());
-                subStmt.setInt(6, licenses);
+                subStmt.setString(3, ord.getPhone());
+                subStmt.setString(4, isCorp ? "CORPORATE" : "USER");
+                subStmt.setString(5, ord.getVanType());
+                subStmt.setDouble(6, ord.getBasePrice());
+                subStmt.setInt(7, licenses);
+                subStmt.setDouble(8, discount);
+                subStmt.setBoolean(9, ord.isPaid());
+                subStmt.executeUpdate();
 
                 // Очищаем старые опции и записываем актуальный список
                 delOptStmt.setString(1, email);
@@ -92,7 +98,8 @@ public class OrderRepository {
                 for (Loader loader : ord.getHiredLoaders()) {
                     insOptStmt.setString(1, email);
                     insOptStmt.setString(2, loader.getLoadersName());
-                    insOptStmt.setDouble(3, loader.getTotalPrice());
+                    insOptStmt.setDouble(3, loader.getPricePerHour());
+                    insOptStmt.setDouble(4, loader.getRentalHours());
                     insOptStmt.addBatch();
                 }
                 insOptStmt.executeBatch();
@@ -150,24 +157,21 @@ public class OrderRepository {
 
     private VanService mapRowToOrder(Connection conn, ResultSet rs) throws SQLException {
         String email = rs.getString("email");
-        String ownerName = rs.getString("owner_name");
-        String subType = rs.getString("sub_type");
-        String vanType = rs.getString("plan_name");
+        String clientName = rs.getString("client_name");
+        String phone = rs.getString("phone");
+        String ordType = rs.getString("ord_type");
+        String vanType = rs.getString("van_type");
         double basePrice = rs.getDouble("base_price");
-        int activeOrders = rs.getInt("licenses_count");
-        String promoCode = rs.getString("promo_code");
+        int activeOrders = rs.getInt("active_orders");
         double discount = rs.getDouble("discount");
 
         VanService ord;
-        if ("CORPORATE".equalsIgnoreCase(subType)) {
-            ord = new CorporateOrder(ownerName, basePrice, vanType, discount, activeOrders);//String clientName, double basePrice, String vanType, double discountRate, int activeOrders
+        if ("CORPORATE".equalsIgnoreCase(ordType)) {
+            ord = new CorporateOrder(clientName, email, phone, basePrice, vanType, discount, activeOrders);
         } else {
-            ord = new PersonalOrder(ownerName, basePrice, vanType);
+            ord = new PersonalOrder(clientName, email, phone, basePrice, vanType);
         }
-
-        /*if (promoCode != null) {
-            ord.setAppliedPromo(new PromoCode(promoCode, promoDiscount));
-        }*/
+        ord.setPaid(rs.getBoolean("paid"));
 
         // Подгружаем связанные опции из таблицы order_options
         String selectOptionsSql = "SELECT loader_name, loader_price_per_hour, loader_rental_hours" +
@@ -178,8 +182,8 @@ public class OrderRepository {
                 while (optRs.next()) {
                     ord.addLoader(new Loader(
                             optRs.getString("loader_name"),
-                            optRs.getDouble("loader_price_per_hour"),
-                            optRs.getDouble("loader_rental_hours")
+                            optRs.getDouble("loader_rental_hours"),
+                            optRs.getDouble("loader_price_per_hour")
                     ));
                 }
             }

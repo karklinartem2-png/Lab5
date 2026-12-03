@@ -9,10 +9,12 @@ import model.VanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import repository.OrderRepository;
 import service.NotificationService;
 import service.impl.EmailNotification;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,7 +24,10 @@ class VanLogisticsTest {
 
     @BeforeEach
     void setUp() {
-        vanLogistics = new VanLogistics(new EmailNotification());
+        OrderRepository repository = new OrderRepository(
+                "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
+        repository.initDatabase();
+        vanLogistics = new VanLogistics(new EmailNotification(), repository);
     }
 
     @Test
@@ -30,6 +35,8 @@ class VanLogisticsTest {
     void shouldCalculatePriceWithOptionsAndPromoCode() {
         PersonalOrder serv = PersonalOrder.builder()
                 .clientName("Иван Иванов")
+                .email("ivan.ivanov@test.ru")
+                .phone("+7 900 000-00-07")
                 .basePrice(500.0)
                 .vanType("AVERAGE")
                 .build();
@@ -53,42 +60,46 @@ class VanLogisticsTest {
 
         // Act & Assert (Для проверки исключений действие оборачивается внутрь assertThrows)
         assertThrows(InvalidVanException.class, () -> {
-            new PersonalOrder("Захаров Павел", invalidPrice, "AVERAGE");
+            new PersonalOrder("Захаров Павел", "zaharov@test.ru", "+7 900 000-00-00", invalidPrice, "AVERAGE");
         }, "Создание заказа с отрицательной ценой должно вызывать InvalidVanException");
     }
 
     @Test
     @DisplayName("3. Stream API: фильтрация VIP-клиентов выше заданного порога")
-    void shouldFindOnlyVipClientsAboveThreshold() {
+    void shouldFindOnlyVipClientsAboveThreshold() throws Exception {
         // Arrange
         // Клиент 1: BASIC 300 руб. (чек = 300.0) -> НЕ VIP
-        VanService regularUser = new PersonalOrder("Обычный Клиент", 300.0, "AVERAGE");
+        VanService regularUser = new PersonalOrder("Обычный Клиент", "user1@test.ru", "+7 900 000-00-01", 300.0, "AVERAGE");
         // Клиент 2: PREMIUM 800 руб. (800 * 1.90 = 1520.0) -> VIP
-        VanService vipUser = new PersonalOrder("VIP Клиент", 1200.0, "BIG");
-        // Клиент 3: Корпоративный
-        VanService corpUser = new CorporateOrder("ООО Ромашка", 400.0, "AVERAGE", 5);
+        VanService vipUser = new PersonalOrder("VIP Клиент", "user2@test.ru", "+7 900 000-00-02", 1200.0, "BIG");
+        // Клиент 3: Корпоративный, чек (400 + 0) * 5 заказов = 2000 руб. -> VIP
+        VanService corpUser = new CorporateOrder("ООО Ромашка", "corp@test.ru", "+7 900 000-00-03", 400.0, "AVERAGE", 0.0, 5);
 
         vanLogistics.registerVanService("user1@test.ru", regularUser);
         vanLogistics.registerVanService("user2@test.ru", vipUser);
         vanLogistics.registerVanService("corp@test.ru", corpUser);
 
         // Act (Ищем клиентов с чеком строго больше 1000 руб.)
+        // VanService не переопределяет equals(), а объекты из БД пересоздаются заново,
+        // поэтому сравниваем по имени клиента, а не по ссылке на исходный объект.
         List<VanService> vipClients = vanLogistics.findVipClients(1000.0);
+        List<String> vipNames = vipClients.stream().map(VanService::getClientName).toList();
 
         // Assert
-        assertEquals(1, vipClients.size(), "В списке должно быть ровно 2 VIP-клиента");
-        assertFalse(vipClients.contains(regularUser), "Обычный клиент с чеком 300 руб. не должен попасть в VIP");
-        assertTrue(vipClients.contains(vipUser), "VIP-клиент должен быть в списке");
+        assertEquals(2, vipClients.size(), "В списке должно быть ровно 2 VIP-клиента");
+        assertFalse(vipNames.contains(regularUser.getClientName()), "Обычный клиент с чеком 300 руб. не должен попасть в VIP");
+        assertTrue(vipNames.contains(vipUser.getClientName()), "VIP-клиент должен быть в списке");
+        assertTrue(vipNames.contains(corpUser.getClientName()), "Корпоративный клиент с чеком 2000 руб. должен быть в списке VIP");
     }
 
     @Test
     @DisplayName("4. Stream API: подсчет общей прогнозируемой выручки")
-    void shouldCalculateTotalRevenueCorrectly() {
+    void shouldCalculateTotalRevenueCorrectly() throws Exception {
         // Arrange
         // Подписка 1: BASIC 400 руб. -> 400.0
-        VanService sub1 = new PersonalOrder("Клиент 1", 400.0, "BASIC");
+        VanService sub1 = new PersonalOrder("Клиент 1", "a@test.ru", "+7 900 000-00-04", 400.0, "BASIC");
         // Подписка 2: BASIC 500 руб. + опция 100 руб. -> 600.0
-        VanService sub2 = new PersonalOrder("Клиент 2", 500.0, "BASIC");
+        VanService sub2 = new PersonalOrder("Клиент 2", "b@test.ru", "+7 900 000-00-05", 500.0, "BASIC");
         sub2.addLoader(new Loader("Арсений", 2, 500));
 
         vanLogistics.registerVanService("a@test.ru", sub1);
@@ -103,12 +114,15 @@ class VanLogisticsTest {
 
     @Test
     @DisplayName("5. Исключение: дублирование пользователя")
-    void shouldThrowExceptionWhenTryingToAddSameClient() {
+    void shouldThrowExceptionWhenTryingToAddSameClient() throws Exception {
         // Arrange
-        PersonalOrder badOrd = new PersonalOrder("Aboba@mail.ru", 200, "SMALL");
-        PersonalOrder badOrd2 = new PersonalOrder("Aboba@mail.ru", 200, "SMALL");
+        PersonalOrder badOrd = new PersonalOrder("Aboba", "Aboba@mail.ru", "+7 900 000-00-06", 200, "SMALL");
+        PersonalOrder badOrd2 = new PersonalOrder("Aboba", "Aboba@mail.ru", "+7 900 000-00-06", 200, "SMALL");
         NotificationService emailService = new EmailNotification();
-        VanLogistics vanLogistics1 = new VanLogistics(emailService);
+        OrderRepository repository1 = new OrderRepository(
+                "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
+        repository1.initDatabase();
+        VanLogistics vanLogistics1 = new VanLogistics(emailService, repository1);
         vanLogistics1.registerVanService("Aboba@mail.ru", badOrd);
 
         // Act & Assert

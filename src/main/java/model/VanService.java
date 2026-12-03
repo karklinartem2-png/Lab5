@@ -3,6 +3,7 @@ package model;
 import exception.InvalidVanException;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.util.ArrayList;
@@ -15,16 +16,25 @@ public abstract class VanService {
     @Getter
     private final String clientName;
     @Getter
+    private final String email;
+    @Getter
+    private final String phone;
+    @Getter
     private final double basePrice;
     @Getter
     private final List<Loader> hiredLoaders = new ArrayList<>();
     @Getter
     private final String vanType;
+    @Getter
+    @Setter
+    private boolean paid = false;
 
     private static final Pattern EMPTY_PATTERN = Pattern.compile("^\\s*$");
 
-    public VanService(String clientName, double basePrice, String vanType){
+    public VanService(String clientName, String email, String phone, double basePrice, String vanType){
         this.clientName = clientName;
+        this.email = email;
+        this.phone = phone;
         this.vanType = vanType;
         if(basePrice <= 0){
             throw new InvalidVanException("[Система] ВНИМАНИЕ: попытка присвоить недопустимое значение. Передано basePrice = " + basePrice);

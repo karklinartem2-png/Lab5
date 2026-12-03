@@ -26,6 +26,9 @@ public class VanLogistics {
 
     public void registerVanService(String email, VanService serv) throws InvalidEmailException, DuplicateClientException{
         validateEmail(email);
+        if (repository.findByEmail(email) != null) {
+            throw new DuplicateClientException("Клиент с email " + email + " уже зарегистрирован!");
+        }
         repository.save(email, serv);
     }
 
@@ -37,10 +40,18 @@ public class VanLogistics {
         }
 
         double finalPrice = serv.calculateOrderPrice();
+
+        serv.setPaid(true);
+        repository.save(email, serv);
+
         String message = String.format("Уважаемый %s, списание за заказ прошло успешно. Итоговая сумма: %.2f руб.",
                 serv.getClientName(), finalPrice);
 
         notificationService.sendNotification(message, email);
+    }
+
+    public List<VanService> getAllVanServices() {
+        return repository.findAll();
     }
 
     public List<VanService> findVipClients(double minAmount) {

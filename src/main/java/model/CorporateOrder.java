@@ -11,8 +11,8 @@ public class CorporateOrder extends VanService{
     @Getter
     private final int activeOrders;
 
-    public CorporateOrder(String clientName, double basePrice, String vanType, double discountRate, int activeOrders) {
-        super(clientName, basePrice, vanType);
+    public CorporateOrder(String clientName, String email, String phone, double basePrice, String vanType, double discountRate, int activeOrders) {
+        super(clientName, email, phone, basePrice, vanType);
         this.discountRate = discountRate;
         this.activeOrders = Math.max(1, activeOrders);
     }

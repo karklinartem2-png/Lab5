@@ -48,8 +48,9 @@ public class Main {
         System.out.println("VIP-клиентов (чек > 1000 руб.): " + vipClients.size());
         vipClients.stream()
                 .limit(5)
-                .forEach(ord -> System.out.printf("  * %s [%s] — %.2f руб. (грузчиков: %d)%n",
-                        ord.getClientName(), ord.getVanType(), ord.calculateOrderPrice(), ord.getHiredLoaders().size()));
+                .forEach(ord -> System.out.printf("  * %s | %s | %s | %s — %.2f руб. (грузчиков: %d)%n",
+                        ord.getClientName(), ord.getEmail(), ord.getPhone(), ord.getVanType(),
+                        ord.calculateOrderPrice(), ord.getHiredLoaders().size()));
 
         // 4. Проверка обработки исключения при поиске в БД
         System.out.println("\n=== ПРОВЕРКА ПОИСКА НЕСУЩЕСТВУЮЩЕГО КЛИЕНТА ===");
@@ -61,7 +62,8 @@ public class Main {
 
         // 5. Вывод всех записей из базы данных для визуальной проверки
         System.out.println("\n=== ПОЛНЫЙ СПИСОК ПОДПИСОК В БД H2 ===");
-        repository.findAll().forEach(System.out::println);
+        repository.findAll().forEach(ord -> System.out.printf("Имя: %s | Email: %s | Телефон: %s | Тип грузовика: %s%n",
+                ord.getClientName(), ord.getEmail(), ord.getPhone(), ord.getVanType()));
 
 
     }
@@ -75,11 +77,14 @@ public class Main {
             String email = "user_" + i + "_" + faker.internet().emailAddress();
             String plan = plans[faker.random().nextInt(plans.length)];
             double basePrice = faker.number().randomDouble(2, 200, 600);
+            String phone = faker.phoneNumber().phoneNumber();
 
             VanService ord;
             if (i % 5 == 0) {
                 ord = CorporateOrder.builder()
                         .clientName(faker.company().name())
+                        .email(email)
+                        .phone(phone)
                         .basePrice(basePrice)
                         .vanType(plan)
                         .activeOrders(faker.number().numberBetween(2, 10))
@@ -87,6 +92,8 @@ public class Main {
             } else {
                 ord = PersonalOrder.builder()
                         .clientName(faker.name().fullName())
+                        .email(email)
+                        .phone(phone)
                         .basePrice(basePrice)
                         .vanType(plan)
                         .build();
