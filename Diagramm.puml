@@ -1,93 +1,201 @@
 @startuml
 
+skinparam classAttributeIconSize 0
+
+package model {
+
+    abstract class VanService {
+        - clientName: String
+        - email: String
+        - phone: String
+        - basePrice: double
+        - hiredLoaders: List<Loader>
+        - vanType: String
+        - paid: boolean
+
+        + VanService(clientName: String, email: String, phone: String, basePrice: double, vanType: String)
+        + addLoader(loader: Loader): void
+        + calculateOrderPrice(): double {abstract}
+        + getClientName(): String
+        + getEmail(): String
+        + getPhone(): String
+        + getBasePrice(): double
+        + getHiredLoaders(): List<Loader>
+        + getVanType(): String
+        + isPaid(): boolean
+        + setPaid(paid: boolean): void
+    }
+
+    class PersonalOrder {
+        + PersonalOrder(clientName: String, email: String, phone: String, basePrice: double, vanType: String)
+        + calculateOrderPrice(): double
+    }
+
+    class CorporateOrder {
+        - discountRate: double
+        - activeOrders: int
+
+        + CorporateOrder(clientName: String, email: String, phone: String, basePrice: double, vanType: String, discountRate: double, activeOrders: int)
+        + calculateOrderPrice(): double
+        + getDiscountRate(): double
+        + getActiveOrders(): int
+    }
+
+    class Loader {
+        - loadersName: String
+        - rentalHours: double
+        - pricePerHour: double
+
+        + Loader(loadersName: String, rentalHours: double, pricePerHour: double)
+        + getTotalPrice(): double
+        + getLoadersName(): String
+        + getRentalHours(): double
+        + getPricePerHour(): double
+        + setRentalHours(rentalHours: double): void
+        + setPricePerHour(pricePerHour: double): void
+    }
+
+    PersonalOrder --|> VanService
+    CorporateOrder --|> VanService
+    VanService "1" *-- "0..*" Loader : hiredLoaders
+}
+
+package repository {
+    class OrderRepository {
+        - jdbcUrl: String
+        - user: String
+        - password: String
+
+        + OrderRepository(jdbcUrl: String, user: String, password: String)
+        + initDatabase(): void
+        + save(email: String, ord: VanService): void
+        + findByEmail(email: String): VanService
+        + findAll(): List<VanService>
+        - mapRowToOrder(conn: Connection, rs: ResultSet): VanService
+    }
+
+    OrderRepository ..> model.VanService
+    OrderRepository ..> model.PersonalOrder
+    OrderRepository ..> model.CorporateOrder
+    OrderRepository ..> model.Loader
+    OrderRepository ..> exception.DataAccessException
+}
+
+package logistics {
+    class VanLogistics {
+        - notificationService: NotificationService
+        - repository: OrderRepository
+
+        + VanLogistics(notificationService: NotificationService, repository: OrderRepository)
+        + registerVanService(email: String, serv: VanService): void
+        + processPaymentByEmail(email: String): void
+        + getAllVanServices(): List<VanService>
+        + findVipClients(minAmount: double): List<VanService>
+        + calculateTotalRevenue(): double
+        + countByVan(vanType: String): long
+        + groupByPlan(): Map<String, List<VanService>>
+        + getTotalOrdersCount(): int
+        - validateEmail(email: String): void
+    }
+
+    VanLogistics "1" o-- "1" repository.OrderRepository
+    VanLogistics "1" o-- "1" service.NotificationService
+    VanLogistics ..> model.VanService
+    VanLogistics ..> exception.InvalidEmailException
+    VanLogistics ..> exception.DuplicateClientException
+    VanLogistics ..> exception.VanServiceNotFoundException
+}
+
+package service {
+    interface NotificationService {
+        + sendNotification(message: String, recipient: String): void
+    }
+
+    class ConsoleNotificationService {
+        + sendNotification(message: String, recipient: String): void
+    }
+
+    ConsoleNotificationService ..|> NotificationService
+
+    package impl {
+        class EmailNotification {
+            + sendNotification(message: String, recipient: String): void
+        }
+
+        class SmsNotification {
+            + sendNotification(message: String, recipient: String): void
+        }
+
+        EmailNotification ..|> NotificationService
+        SmsNotification ..|> NotificationService
+    }
+}
+
+package exception {
+    class InvalidVanException extends RuntimeException
+    class DataAccessException extends RuntimeException
+    class DuplicateClientException extends Exception
+    class InvalidEmailException extends Exception
+    class VanServiceNotFoundException extends Exception
+}
+
+package ui {
+    class MainController {
+        - vanLogistics: VanLogistics
+        - tableData: ObservableList<VanService>
+
+        + setVanLogistics(vanLogistics: VanLogistics): void
+        + initialize(): void
+        - handleRegister(): void
+        - handlePay(): void
+        - refreshData(): void
+        - clearForm(): void
+        - showAlert(type: Alert.AlertType, title: String, message: String): void
+    }
+
+    MainController "1" o-- "1" logistics.VanLogistics
+    MainController ..> model.VanService
+    MainController ..> model.PersonalOrder
+    MainController ..> model.CorporateOrder
+    MainController ..> model.Loader
+}
+
 class Main {
-  +_main(): void
+    - JDBC_URL: String
+    - DB_USER: String
+    - DB_PASSWORD: String
+
+    + main(args: String[]): void
+    - generateTestUsers(vanLogistics: VanLogistics, count: int): void
 }
 
-interface NotificationService {
-    sendNotification(String message, String recipient): void
+class VanShareApp extends javafx.application.Application {
+    - JDBC_URL: String
+    - DB_USER: String
+    - DB_PASSWORD: String
+    - vanLogistics: VanLogistics
+
+    + init(): void
+    + start(primaryStage: Stage): void
+    + {static} main(args: String[]): void
 }
 
-class SmsNotification{
-    +sendNotification(String message, String recipient): void
+class Launcher {
+    + {static} main(args: String[]): void
 }
 
-class EmailNotification{
-    +sendNotification(String message, String recipient): void
-}
+Main ..> repository.OrderRepository
+Main ..> logistics.VanLogistics
+Main ..> service.impl.EmailNotification
+Main ..> model.PersonalOrder
+Main ..> model.CorporateOrder
+Main ..> model.Loader
 
-class ConsoleNotification{
-    +sendNotification(String message, String recipient): void
-}
+VanShareApp ..> repository.OrderRepository
+VanShareApp ..> logistics.VanLogistics
+VanShareApp ..> service.impl.EmailNotification
+VanShareApp ..> ui.MainController
 
-class CorporateOrder{
-    -_amountOfVans: int
-
-    +CorporateOrder(String clientName, double basePrice, String vanType, int amountOfVans)
-
-    +calculateOrderPrice(): double
-    +getAmountOfVans(): int
-}
-
-class Loader{
-    -_loadersName: String
-    -rentalHours: double
-    -pricePerHour: double
-
-    +Loader(String loadersName, double rentalHours, double pricePerHour)
-
-    +getLoadersName(): String
-    +getRentalHours(): double
-    +getPricePerHour(): double
-    +setRentalHours(double rentalHours): void
-    +setPricePerHour(double pricePerHour): void
-}
-
-class PersonalOrder{
-    +PersonalOrder(String clientName, double basePrice)
-    +PersonalOrder(String clientName, double basePrice, String vanType)
-
-    +calculateOrderPrice(): double
-}
-
-abstract class VanService{
-    -_clientName: String
-    -_basePrice: double
-    -_vanType: String
-    -hiredLoader: Loader
-
-    +VanService(String clientName, double basePrice, String vanType)
-
-    +calculateOrderPrice(): double {abstract}
-
-    +getClientName(): String
-    +getVanType(): String
-    +getBasePrice(): double
-}
-
-class VanLogistics{
-    -_totalOrders: int
-    -_totalRevenue: double
-    -_notificationService: NotificationService
-
-    +VanLogistics(NotificationService notificationService)
-
-    +processOrder(VanService serv, String contact): void
-    +_printGlobalStats(): void
-}
-
-EmailNotification ..|> NotificationService
-SmsNotification ..|> NotificationService
-ConsoleNotification ..|> NotificationService
-VanService --> Loader
-CorporateOrder --|> VanService
-PersonalOrder --|> VanService
-VanLogistics --> VanService
-VanLogistics --> NotificationService
-Main --> ConsoleNotification
-Main --> VanLogistics
-Main --> PersonalOrder
-Main --> CorporateOrder
-
+Launcher ..> VanShareApp
 
 @enduml

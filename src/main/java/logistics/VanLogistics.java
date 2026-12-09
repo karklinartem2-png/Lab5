@@ -60,6 +60,10 @@ public class VanLogistics {
                 .toList();
     }
 
+    public VanService getOrderByEmail(String email){
+        return repository.findByEmail(email);
+    }
+
     public double calculateTotalRevenue() {
         double total = repository.findAll().stream()
                 .mapToDouble(VanService::calculateOrderPrice)

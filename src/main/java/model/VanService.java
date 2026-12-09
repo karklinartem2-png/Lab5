@@ -1,9 +1,7 @@
 package model;
 
 import exception.InvalidVanException;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 import lombok.experimental.SuperBuilder;
 
 import java.util.ArrayList;
@@ -30,6 +28,8 @@ public abstract class VanService {
     private boolean paid = false;
 
     private static final Pattern EMPTY_PATTERN = Pattern.compile("^\\s*$");
+    private static final Pattern PHONE_PATTERN =
+            Pattern.compile("^\\+?[78]?[\\s-]?\\(?\\d{3}\\)?[\\s-]?\\d{3}[\\s-]?\\d{2}[\\s-]?\\d{2}$");
 
     public VanService(String clientName, String email, String phone, double basePrice, String vanType){
         this.clientName = clientName;
@@ -41,6 +41,9 @@ public abstract class VanService {
         }
         if(clientName == null || EMPTY_PATTERN.matcher(clientName).matches()){
             throw new InvalidVanException("[Система] ВНИМАНИЕ: попытка пустое имя клиента");
+        }
+        if(phone == null || !PHONE_PATTERN.matcher(phone).matches()){
+            throw new InvalidVanException("[Система] ВНИМАНИЕ: некорректный номер телефона: " + phone);
         }
         this.basePrice = basePrice;
     }
