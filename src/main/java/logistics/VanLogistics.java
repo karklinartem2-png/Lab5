@@ -21,6 +21,9 @@ public class VanLogistics {
     @Getter
     private final NotificationService notificationService;
     private final OrderRepository repository;
+    private final java.util.concurrent.ExecutorService notificationExecutor =
+            java.util.concurrent.Executors.newFixedThreadPool(3);
+
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[А-Яа-яA-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
@@ -32,14 +35,20 @@ public class VanLogistics {
         repository.save(email, serv);
     }
 
+    /** Списанная сумма последней успешной оплаты (нужна REST-слою для поля chargedAmount). */
+    @Getter
+    private double lastChargedAmount;
+
     public void processPaymentByEmail(String email) throws VanServiceNotFoundException {
         VanService serv = repository.findByEmail(email);
 
         if (serv == null) {
+            lastChargedAmount = 0;
             throw new VanServiceNotFoundException("Клиент с email " + email + " не зарегистрирован!");
         }
 
         double finalPrice = serv.calculateOrderPrice();
+        lastChargedAmount = finalPrice;
 
         serv.setPaid(true);
         repository.save(email, serv);
@@ -47,7 +56,9 @@ public class VanLogistics {
         String message = String.format("Уважаемый %s, списание за заказ прошло успешно. Итоговая сумма: %.2f руб.",
                 serv.getClientName(), finalPrice);
 
-        notificationService.sendNotification(message, email);
+        java.util.concurrent.CompletableFuture.runAsync(
+                () ->
+                        notificationService.sendNotification(message, email), notificationExecutor);
     }
 
     public List<VanService> getAllVanServices() {

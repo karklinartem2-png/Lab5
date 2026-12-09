@@ -1,0 +1,13 @@
+{
+  "email": "corp_web@vanservice.ru",
+  "phone": "+79991112233",
+  "clientName": "ООО Вектор",
+  "type": "CORPORATE",
+  "vanType": "BIG",
+  "basePrice": 1500.0,
+  "discountRate": 0.1,
+  "licensesCount": 5,
+  "loaders": [
+    { "loadersName": "Вадим", "rentalHours": 1, "pricePerHour": 200 }
+  ]
+}
